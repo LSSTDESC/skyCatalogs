@@ -36,20 +36,8 @@ class _BaseDiffskyObject(BaseObject):
         return 206264.8*250/dA/2.355
 
     def get_knot_n(self, rng=None):
-        """
-        Return random value for number of knots based on galaxy sm.
-        """
-        if rng is not None:
-            ud = galsim.UniformDeviate(rng)
-        else:
-            ud = galsim.UniformDeviate(int(self.id))
-        sm = np.log10(self.get_native_attribute('um_source_galaxy_obs_sm'))
-        m = (50-3)/(12-6)  # (knot_n range)/(logsm range)
-        n_knot_max = m*(sm-6)+3
-        n_knot = int(ud()*n_knot_max)  # random n up to n_knot_max
-        if n_knot == 0:
-            n_knot += 1  # need at least 1 knot
-        return n_knot
+        """Return the number of knots for this Diffsky galaxy."""
+        raise NotImplementedError(f'{type(self).__name__} must implement get_knot_n')
 
     def get_wl_params(self):
         """Return the weak lensing parameters, g1, g2, mu."""
@@ -133,6 +121,13 @@ class DiffskyObject(_BaseDiffskyObject):
 
     _type_name = 'diffsky_galaxy'
 
+    def get_knot_n(self, rng=None):
+        """Draw a knot count using the legacy log stellar-mass relation."""
+        ud = galsim.UniformDeviate(int(self.id) if rng is None else rng)
+        log_mass = np.log10(self.get_native_attribute('um_source_galaxy_obs_sm'))
+        n_knot_max = (50 - 3) / (12 - 6) * (log_mass - 6) + 3
+        return max(1, int(ud() * n_knot_max))
+
     def _get_sed(self, component=None, resolution=None, mjd=None):
         if component not in ('disk', 'bulge', 'knots'):
             raise ValueError(f'Cannot fetch SED for component type {component}')
@@ -150,6 +145,14 @@ class Diffsky26Object(_BaseDiffskyObject):
     """A galaxy whose component SEDs are computed from Diffsky 2026 state."""
 
     _type_name = 'diffsky26_galaxy'
+
+    def get_knot_n(self, rng=None):
+        """Draw a knot count using log stellar masses clipped to [8, 11.5]."""
+        ud = galsim.UniformDeviate(int(self.id) if rng is None else rng)
+        log_mass = np.log10(self.get_native_attribute('um_source_galaxy_obs_sm'))
+        log_mass = np.clip(log_mass, 8.0, 11.5)
+        n_knot_max = (50 - 3) / (11.5 - 8.0) * (log_mass - 8.0) + 3
+        return max(1, int(ud() * n_knot_max))
 
     def _get_sed(self, component=None, resolution=None, mjd=None):
         if component not in ('disk', 'bulge', 'knots'):
